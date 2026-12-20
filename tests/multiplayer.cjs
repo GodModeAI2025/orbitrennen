@@ -21,7 +21,10 @@ const errors=[],attempts=[];
 const locator=(pg,s)=>pg.locator(s).first();
 const button=(pg,k,parent='')=>locator(pg,parent+' [data-do="'+k+'"]').click();
 const cell=(pg,i)=>pg.click('#fields [data-cell="'+i+'"]');
-const confirm=(pg,selector,part)=>pg.waitForFunction(([s,text])=>document.querySelector(s)?.textContent.includes(text),[selector,part]);
+const confirm=async(pg,selector,part)=>{
+  try{await pg.waitForFunction(([s,text])=>document.querySelector(s)?.textContent.includes(text),[selector,part])}
+  catch{throw Error('Fehlender Testtext '+part+' in '+selector)}
+};
 const table=[];
 const all=(selector,text)=>Promise.all(table.map(pg=>confirm(pg,selector,text)));
 async function open(browser,seat){
@@ -64,6 +67,7 @@ async function run(browser){
   table.push(host);
   await host.click('#host');
   await host.fill('#nickname','Alex');
+  if(flags.has('--recover'))await require('./recovery.cjs').setup(host,flags,kind);
   if(relay)await host.check('input[value=relay]');
   await host.click('#entry button[type=submit]');
   await host.waitForSelector('#roomCode');
@@ -88,10 +92,22 @@ async function run(browser){
     await all('#lobby',String(i+1)+' von '+seats+' verbunden');
     if(i<seats-1)assert(await locator(host,'[data-do=start]').isDisabled());
   }
+  if(flags.has('--recover')&&kind==='chess'&&(flags.has('--time')||flags.has('--flag'))){
+    await button(table[1],'ready','#lobby');
+    await host.waitForSelector('[data-do=start]:enabled');
+  }
   assert(await locator(host,'[data-do=start]').isEnabled());
   await button(host,'start');
   await Promise.all(table.map(pg=>pg.waitForSelector('#fields [data-cell]')));
   const guest=table[1];
+  if(flags.has('--recover')){
+    const proof=await require('./recovery.cjs').exercise({table,cell,button,confirm,all,host,guest,flags,relay,code,url,slug,kind,engine,bytes});
+    assert.deepEqual(errors,[]);
+    if(!pages&&!external)assert.deepEqual(attempts,[]);
+    console.log(JSON.stringify({slug,sha256,engine:engine.name(),version:browser.version(),seats,source:pages?'Pages':'file',
+      connection:relay?'Relay':external?'WebRTC':'WebRTC / local signaling',proof,errors}));
+    return;
+  }
   // Inspect the guest's view in this same click, before a network reply can arrive.
   for(const pg of table.slice(1))await pg.evaluate(()=>{
     window.turnChecks=[];
@@ -128,6 +144,29 @@ async function run(browser){
   await guest.click('#entry button[type=submit]');
   await all('#turnbar','würfel');
   for(const pg of table)assert.equal(await pg.locator('.ledger').textContent(),old);
+  if(flags.has('--concurrent-rematch')){
+    // Finish a real four-player game using the normal dice and move controls.
+    let turns=0;
+    for(;turns<1800;turns++){
+      if(await host.locator('.bigresult').count())break;
+      const id=Number(await host.locator('.person.on').getAttribute('data-player'));
+      const pg=table[id];
+      const before=await host.locator('.ledger').textContent();
+      await pg.click('.dice.roll');
+      await pg.waitForFunction(old=>document.querySelector('.fly')||document.querySelector('.ledger').textContent!==old,before);
+      if(await pg.locator('.fly').count())await locator(pg,'.fly').click();
+      await Promise.all(table.map(p=>p.waitForFunction(old=>document.querySelector('.ledger').textContent!==old,before)));
+      const events=await Promise.all(table.map(p=>p.textContent('.ledger li:first-child')));
+      assert.equal(new Set(events).size,1);
+    }
+    await Promise.all(table.map(p=>p.waitForSelector('.bigresult')));
+    for(const seat of table.slice(2)){
+      await button(seat,'again','#sheet');
+      await host.waitForFunction(i=>document.querySelector('[data-player="'+i+'"]')?.textContent.includes('Revanche zugesagt'),table.indexOf(seat));
+    }
+    await require('./recovery.cjs').concurrentRematch({host,guest,button,url,slug,all});
+    console.log(JSON.stringify({turns,rematch:2}));
+  }
   const guestActions=[];
   for(const pg of table.slice(1)){
     const checks=await pg.evaluate(()=>window.turnChecks);
