@@ -15,6 +15,7 @@ const origin='https://godmodeai2025.github.io/'+slug+'/';
 const url=pages?origin:pathToFileURL(file).href;
 const sha256=require('node:crypto').createHash('sha256').update(bytes).digest('hex');
 const engine=flags.has('--webkit')?webkit:chromium;
+let guestBrowser;
 const seats=kind==='orbit'?4:2;
 const broker=new Map();
 const errors=[],attempts=[];
@@ -28,7 +29,8 @@ const confirm=async(pg,selector,part)=>{
 const table=[];
 const all=(selector,text)=>Promise.all(table.map(pg=>confirm(pg,selector,text)));
 async function open(browser,seat){
-  const ctx=await browser.newContext({viewport:seat%2?{width:390,height:844}:{width:1280,height:890},isMobile:!!(seat%2),hasTouch:!!(seat%2),reducedMotion:'reduce'});
+  if(seat>0&&guestBrowser)browser=guestBrowser;
+  const ctx=await browser.newContext({viewport:seat%2?{width:390,height:844}:{width:1280,height:890},isMobile:!!(seat%2),hasTouch:!!(seat%2),reducedMotion:seat<2?'no-preference':'reduce'});
   if(!external){
     await ctx.routeWebSocket(/^wss:\/\/0\.peerjs\.com\//,ws=>{
       const id=new URL(ws.url()).searchParams.get('id');
@@ -100,6 +102,10 @@ async function run(browser){
   await button(host,'start');
   await Promise.all(table.map(pg=>pg.waitForSelector('#fields [data-cell]')));
   const guest=table[1];
+  const seatEngines=table.map(p=>p.context().browser().browserType().name());
+  assert.equal(seatEngines.length,seats);
+  for(const name of seatEngines.slice(1))assert.equal(name!==seatEngines[0],flags.has('--mixed'));
+  console.log(JSON.stringify({seatEngines,guestRelease:(guestBrowser||browser).version()}));
   if(flags.has('--recover')){
     const proof=await require('./recovery.cjs').exercise({table,cell,button,confirm,all,host,guest,flags,relay,code,url,slug,kind,engine,bytes});
     assert.deepEqual(errors,[]);
@@ -123,12 +129,44 @@ async function run(browser){
       },{once:true});
     },true);
   });
-  const acted=new Set();
+  // Check all four views, including the two observers, in the mutation that changes each board.
+  await Promise.all(table.map(pg=>pg.evaluate(()=>{
+    window.rollWatch={};
+    const one=s=>document.querySelector(s);
+    window.watchNext=()=>{
+      window.rollWatch={start:one('.ledger').textContent,player:one('.person.on').dataset.player,
+        status:one('#announce').textContent,frames:0,leak:false,settled:false};
+    };
+    new MutationObserver(()=>{
+      const w=window.rollWatch;
+      if(!w.player||w.settled)return;
+      if(one('.dice.tossing')){
+        w.frames++;
+        if(one('.die circle,.fly,.target,.can,.rollButton,.dice.roll')||
+          !one('.throw-cube path')||one('#fields').ariaBusy!=='true'||
+          one('.ledger').textContent!==w.start||one('.person.on').dataset.player!==w.player||
+          /Würfel zeigt|Eine [1-6]|Kein Zug/.test(document.title+one('#announce').textContent+one('.dice').ariaLabel))w.leak=true;
+      }else if(one('.die circle')){
+        w.settled=true;
+        w.result=document.querySelectorAll('.die circle').length;
+      }
+    }).observe(one('#fields'),{childList:true});
+  })));
+  const acted=new Set(),rolls=[];
   for(let j=0;j<90&&acted.size<seats;j++){
     const id=Number(await host.locator('.person.on').getAttribute('data-player'));
     const pg=table[id];
     const before=await host.locator('.ledger').textContent();
+    await Promise.all(table.map(p=>p.evaluate(()=>watchNext())));
     await pg.click('.dice.roll');
+    await Promise.all(table.map(p=>p.waitForFunction(()=>rollWatch.settled)));
+    const observations=await Promise.all(table.map(p=>p.evaluate(()=>rollWatch)));
+    for(const result of observations){
+      assert(!result.leak&&result.frames>=1,JSON.stringify(result));
+      assert(result.result>=1&&result.result<=6);
+      assert.equal(result.result,observations[0].result);
+    }
+    rolls.push({by:id,observed:observations.length,result:observations[0].result});
     await pg.waitForFunction(old=>document.querySelector('.fly')||document.querySelector('.ledger').textContent!==old,before);
     if(await pg.locator('.fly').count())await locator(pg,'.fly').click();
     await Promise.all(table.map(p=>p.waitForFunction(old=>document.querySelector('.ledger').textContent!==old,before)));
@@ -136,7 +174,7 @@ async function run(browser){
     assert.equal(new Set(events).size,1);
     acted.add(id);
   }
-  assert.equal(acted.size,4);
+  assert.equal(acted.size,4);console.log(JSON.stringify({rolls}));
   const old=await host.locator('.ledger').textContent();
   await guest.click('#leave');await button(guest,'confirm');
   await confirm(host,'#turnbar','pausiert');
@@ -187,7 +225,11 @@ async function run(browser){
 }
 (async()=>{
   const browser=await engine.launch(engine===chromium&&process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
-  try{await run(browser)}finally{await browser.close()}
+  try{
+    if(flags.has('--mixed'))guestBrowser=engine===chromium?await webkit.launch():
+      await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
+    await run(browser);
+  }finally{await guestBrowser?.close();await browser.close()}
 })().catch(err=>{
   // Do not write live room codes to logs.
   console.error(String(err.message).replace(/(?:OR|DD|NM|SC)-[a-z0-9-]+/ig,'[Raum]'));

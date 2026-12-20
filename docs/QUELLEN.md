@@ -6,6 +6,8 @@ Die Schaltfläche **Quellen & Lizenzen** öffnet die Hinweise direkt in der HTML
 
 Für den eigenen Spielcode und die eigens erstellte Gestaltung wird hier keine neue Lizenz erteilt. Die folgenden Bedingungen beziehen sich jeweils auf die bezeichnete Komponente. Das Spielbild steckt in der HTML-Datei. Das Vorschaubild zum Teilen liegt separat im Repository.
 
+Startanimation und Spielklänge sind eigene Arbeiten. Die Grafik entsteht mit Canvas 2D, die Klänge mit Web Audio. Dafür sind keine fremden Tonaufnahmen, Musikstücke oder Animationsbibliotheken eingebunden.
+
 ## Enthaltene Quellen
 
 | Quelle | Lizenz | Verwendung |
@@ -38,6 +40,9 @@ Technische und fachliche Referenzen. Die Links führen zu den jeweiligen Herausg
 - [WebRTC](https://www.w3.org/TR/webrtc/)
 - [WebGL 2](https://registry.khronos.org/webgl/specs/latest/2.0/)
 - [WebMCP · Entwurf](https://webmachinelearning.github.io/webmcp/)
+
+- [Web Audio API](https://www.w3.org/TR/webaudio/)
+- [Canvas 2D](https://html.spec.whatwg.org/multipage/canvas.html)
 
 ## Entwicklung und Nachprüfung
 

@@ -6,6 +6,14 @@ Drei Raketen. Eine Runde um den Planeten. Wer bringt seine Crew zuerst ins Ziel?
 
 [![Titelbild von Orbitrennen](vorschau.jpg)](https://godmodeai2025.github.io/orbitrennen/)
 
+## Ton und Bewegung
+
+Das Rasseln verrät keine Augenzahl. Du hörst die Landung, den Bonus einer Sechs, Starts, Treffer und die Ankunft im Ziel. Im Startbild ziehen Sternschnuppen vorbei.
+
+Der Lautsprecher im Spielmenü schaltet den Ton in diesem Tab ein und aus. Zu Beginn ist er aus. Mit dem Pausensymbol hältst du die Hintergrundanimation an. Bei aktivierter Systemeinstellung „Bewegung reduzieren“ bleibt das Startbild ruhig.
+
+Während des Wurfs dreht sich ein Würfel mit neutralen Sternen. Die Augenzahl und die möglichen Ziele erscheinen gemeinsam, auch bei den Gästen. Bei einem blockierten Wurf wechselt die Crew ebenfalls erst dann. Der Host sichert den Wurf bereits während der Drehung, sofern der Browser das Speichern zulässt.
+
 ## Einen Raum eröffnen
 
 1. Wähle **Raum erstellen** und gib deinen Spielnamen ein. Bestimme die Zahl der Plätze. Du zählst mit.
