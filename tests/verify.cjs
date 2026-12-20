@@ -108,7 +108,10 @@ async function profile(browser,width,height,withoutGPU){
     for(let i=0;i<20&&!workers.length;i++){
       await press('.rollButton');
       await p.waitForFunction(()=>document.querySelector('.fly,.rollButton')||document.querySelector('.on[data-player="1"]'));
-      if(await control('.fly').isVisible())await press('.fly');
+      if(await control('.fly').isVisible()){
+        await press('.fly');
+        await shows('#fields[aria-busy="false"]');
+      }
       if(await control('.on[data-player="1"]').isVisible())await shows('.ledger li:nth-child(2)');
       if(await control('.on[data-player="1"]').isVisible())break;
     }

@@ -40,3 +40,27 @@ Mit der zusätzlichen Option `--pages` wird bei jedem Aufruf die öffentliche Sp
 ## Zu zweit an verschiedenen Orten
 
 Öffnet den veröffentlichten Link auf verschiedenen Geräten. Verwendet möglichst WLAN und Mobilfunk. Teilt die Einladung privat. Vergleicht nach jeder Aktion den Spielverlauf. Lasst einen Gast kurz aussteigen und im selben Tab wieder beitreten. Prüft Pause, Platzzuordnung und das Ende durch den Host. Falls „Direkt“ nicht zustande kommt, wiederholt die Probe mit einem neuen Relay-Raum.
+
+## Wiederherstellung prüfen
+
+Die Browserläufe verwenden Wegwerfprofile. Der lokale Test umfasst gemeinsames Spiel und Spiel gegen den Computer, Fortsetzen, Löschabbruch, Bestätigung, unlesbare Version und gesperrten Speicher. Chromium beendet den Renderer über `Page.crash`. WebKit schließt den Tab kontrolliert.
+
+```sh
+node tests/local-recovery.cjs chromium
+node tests/local-recovery.cjs webkit
+node tests/multiplayer.cjs --recover
+node tests/multiplayer.cjs --recover --pending
+node tests/multiplayer.cjs --recover --write-failure
+node tests/multiplayer.cjs --concurrent-rematch
+```
+
+Der Mehrspielertest prüft nach einer bestätigten Aktion den Absturz des Host-Tabs, Wiederherstellung im gleichen Browserprofil, die Sperre gegen einen zweiten Host und die Fortsetzung mit den ursprünglichen Gästen. Bei einer blockierten Datenbank bleibt der letzte bestätigte Stand maßgeblich. Eine gesonderte Probe bricht die nächste Transaktion absichtlich ab. Der Revanchetest überlappt die Zusagen bei verzögerter Speicherung. Standardmäßig ersetzt der Test die Vermittlung durch einen lokalen Signalaustausch. Für eine Prüfung mit öffentlichen Diensten ausschließlich fiktive Namen und frische Räume verwenden. `--direct` beziehungsweise `--relay` aktiviert die externen Dienste. `--pages` lädt die veröffentlichte Seite und vergleicht ihre Bytes mit der lokalen Datei.
+
+## Quellen und Lizenztexte prüfen
+
+Die beiden folgenden Läufe öffnen die Offline-Ansicht mit Touch beziehungsweise Tastatur, vergleichen die aufgeklappten Texte mit den Projektdateien und prüfen Escape, Fokusrückkehr und Linkziel. Das externe Ziel wird lokal abgefangen. Mit `--pages` als letztem Argument prüft der Test die öffentliche Seite und vergleicht die HTML-Datei byteweise.
+
+```sh
+node tests/licenses.cjs chromium
+node tests/licenses.cjs webkit
+```
