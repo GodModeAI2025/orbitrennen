@@ -70,6 +70,18 @@ a{color:inherit;text-underline-offset:.18em}
   button.primary:not(:disabled):hover{background:var(--strong);filter:brightness(1.09);box-shadow:0 5px 14px #0002}
 }
 button:not(:disabled):active,nav a:active{transition-duration:0s;transform:scale(.966)}
+#art canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#motion .resume, #motion.still .hold,body:not(.welcome) #motion{display:none}
+#motion.still .resume{display:block}
+#motion svg{width:19px;height:19px}
+@media (prefers-reduced-motion:reduce){#art canvas,#motion{display:none}}
+@media(max-width:370px){
+ [data-game] body.welcome header{padding-inline:6px;gap:4px}
+ [data-game] body.welcome header .brand{padding-inline:6px}
+ [data-game] body.welcome header .brand .seal{display:none}
+ [data-game] body.welcome header .players-count{font-size:min(.71rem,3.55vw);letter-spacing:.015em}
+ [data-game=orbit] body.welcome header .players-count{font-size:min(.69rem,3.33vw)}
+}
 #art{position:fixed;inset:0;z-index:-3;pointer-events:none;background-position:center;background-repeat:no-repeat;background-size:cover;background-image:var(--keyart);opacity:.11}
 .welcome #art{opacity:1;position:absolute;min-height:100%}
 [data-game=dame] body:not(.welcome) #art{opacity:.055}
@@ -532,6 +544,16 @@ button.square.piece:focus-visible{outline-offset:1px}
 .dice .die{width:11.2cqw;height:11.2cqw;filter:drop-shadow(0 1px 1px #201d51)}
 .dice small{font-size:clamp(10px,2.48cqw,16px);font-weight:820;line-height:1.22;color:white}
 .dice small:empty{display:none}
+/* The flying cube has six identical, unnumbered sides. Only a settled die has pips. */
+.dice.tossing:disabled{background:radial-gradient(circle,#534794,#1f225a 72%);box-shadow:inset 0 0 1.6cqw #b2cfff55,0 0 2cqw #6fe7ff5c;border-color:#cddcff}
+.tossing .orbit-ring{position:absolute;inset:5%;border-radius:50%;border:1.5px solid transparent;border-top-color:#94fff3;border-right-color:#94fff34a}
+.tossing .orbit-ring:after{content:"";position:absolute;left:11%;top:10%;width:7.5%;aspect-ratio:1;border-radius:50%;background:#c9fff9;box-shadow:0 0 1cqw #5efce8}
+.dice .throw-cube{display:block;width:16cqw;height:16cqw;filter:drop-shadow(0 .56cqw .6cqw #1410348c);overflow:visible}
+@media (prefers-reduced-motion:no-preference){
+ .tossing .orbit-ring{animation:roll-ring var(--throw-time) cubic-bezier(.15,.55,.42,1) both}
+}
+@keyframes roll-ring{from{transform:rotate(-125deg)}to{transform:rotate(540deg)}}
+
 .flyrow{display:flex;gap:9px;width:100%}
 .flyrow button{min-width:0;flex:1;display:grid;gap:2px;border-color:var(--shade);line-height:1.16;font-size:.97rem;padding:9px 5px;background:#151638}
 .flyrow button small{color:var(--shade);font-size:.81rem;font-weight:690}
@@ -719,6 +741,12 @@ nav{flex:none}
   <nav aria-label="Spielmenü">
     <button id="leave" data-do="leave" hidden><svg><use href="#home"/></svg><span>Menü</span></button>
     <button data-do="rules" aria-label="Regeln" title="Spielregeln"><svg><use href="#book"/></svg><span>Regeln</span></button>
+    <button id="motion" type="button" aria-label="Hintergrundanimation anhalten" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor">
+        <circle cx="12" cy="12" r="10"/><path class="hold" d="M9.6 8.7v6.6M14.4 8.7v6.6"/>
+        <path class="resume" d="m10 8 6 4-6 4z" fill="currentColor" stroke-width="1"/>
+      </svg>
+    </button>
     <button id="sound" data-do="sound" aria-label="Spielton" aria-pressed="false" title="Ton einschalten"><svg><use href="#mute"/></svg></button>
     <button data-do="check" aria-label="Browser testen und WebMCP" title="Browser testen und WebMCP"><svg><use href="#monitor"/></svg></button>
     <a class="github" href="https://github.com/GodModeAI2025/orbitrennen" target="_blank" rel="noopener noreferrer" aria-label="Orbitrennen auf GitHub (neuer Tab)" title="Projekt auf GitHub"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 98 96" fill="currentColor">
@@ -1468,7 +1496,7 @@ const complete=t=>t.players.every(p=>p?.online);
 const peersOnly=()=>!!room?.wire;
 const mySeat=()=>room?.mode==='shared'&&!sea?(view?.s?.turn??0):room?.seat??0;
 const localOnly=()=>room?.mode==='shared'||room?.mode==='bot';
-const allowed=()=>!!(view?.s&&!view.s.end&&!room.busy&&!room.lost&&complete(view)&&!room.pass);
+const allowed=()=>!!(view?.s&&!view.s.end&&!room.busy&&!room.toss&&!room.lost&&complete(view)&&!room.pass);
 const isTurn=()=>allowed()&&view.s.turn===mySeat()&&view.s.draw==null&&!view.s.pending;
 const stored={
   get(k){try{return JSON.parse(sessionStorage.getItem(APP.slug+'/'+k))}catch{return null}},
@@ -1814,7 +1842,7 @@ function online({name,host,n,relay,code,turn,resume=null}){
           sendState();
         }
       }else if(r.link===link){
-        r.link=null;r.lost=true;
+        r.link=null;r.lost=true;r.toss=null;
         clearTimeout(r.deadline);r.busy=false;
         r.notice='Verbindung verloren. Deine Rückkehr wird versucht …';
         render('offline');
@@ -1830,6 +1858,12 @@ function online({name,host,n,relay,code,turn,resume=null}){
         if(p.reason==='name')entry(false,r.code,r.name,reason);else message(reason);
         return;
       }
+      // A cue carries only the previous revision. The host withholds the result until it settles.
+      if(p.op==='toss'&&view?.phase==='play'&&!view.s.end&&!view.s.roll&&
+         p.round===view.round&&p.rev===view.rev&&!r.toss){
+        r.toss=true;
+        tone('roll');render('sending');return;
+      }
       if(p.op==='state'){
         if(!checkSnapshot(p.table,p.slot))throw Error('Ungültiger Spielstand');
         if(view&&p.table.rev<view.rev)return;
@@ -1837,6 +1871,7 @@ function online({name,host,n,relay,code,turn,resume=null}){
         if(r!==room||r.link!==link)return;
         r.seat=p.slot;r.lost=false;r.notice='';r.again=false;
         if(r.busy&&p.accepted===r.busy){r.busy=false;clearTimeout(r.deadline)}
+        if(!view||view.rev<p.table.rev||view.round!==p.table.round)r.toss=null;
         accept(p.table);
       }
       if(p.op==='ack'&&r.busy&&p.tag===r.busy){
@@ -1900,12 +1935,22 @@ function releaseSeat(i){
 }
 function reopen(){
   if(room?.mode!=='host')return;
+  room.toss=null;
   const t=room.model;t.phase='lobby';t.s=null;
   t.players.forEach((p,i)=>{
     if(!p?.online){room.seats[i]=null;t.players[i]=null}
     else p.again=false;
   });
   sendState();
+}
+const throwTime=720;
+function startToss(r){
+  // Save the real roll immediately, withholding the new view from every seat including this one.
+  // Never put this short-lived promise in the serializable model.
+  r.toss=new Promise(resolve=>setTimeout(resolve,throwTime));
+  const {round,rev}=r.model;
+  if(r.mode==='host')for(const seat of r.seats)seat?.link?.send({op:'toss',round,rev});
+  tone('roll');
 }
 async function sendState(actor=-1,tag=''){
   const r=room,{model:t,seats}=r,rev=++t.rev;
@@ -1920,8 +1965,9 @@ async function sendState(actor=-1,tag=''){
   },450):null;
   const saved=await Rescue.save(r);
   clearTimeout(slow);
+  if(saved&&r.toss)await r.toss;
   if(!saved||room!==r||t.rev!==rev)return false;
-  r.busy=false;
+  r.toss=null;r.busy=false;
   const snapshot=i=>structuredClone({...t,s:t.s&&Rules.project(t.s,i)});
   if(peersOnly())seats.forEach((s,i)=>s?.link?.send({op:'state',slot:i,table:snapshot(i),accepted:i===actor?tag:undefined}));
   accept(snapshot(room.seat));
@@ -1952,9 +1998,16 @@ function accept(table){
     if(labels){labels.outerHTML=people(s);return}
   }
   if(changed||ended)hideSheet();
-  const moved=s&&old&&!changed&&old.moves.length!==s.moves.length;
-  if(moved||ended)tone(ended?'win':sea&&s.last?.ship>=0?'hit':orbit?'flight':'move');
-  if(orbit&&s?.roll&&s.roll!==old?.roll)tone('roll');
+  const rolled=s&&old&&!changed&&s.throws!==old.throws;
+  const flew=s&&old&&!changed&&old.roll&&!s.roll&&!rolled;
+  const moved=flew||rolled&&s.last?.pass&&!s.roll;
+  if(rolled)tone(s.roll===6?'bonus':s.roll?'land':'pass');
+  if(flew)tone(s.last.victim?'return':s.last.to>=32?'dock':'flight');
+  if(ended&&!changed){
+    const win=s.end.winner;
+    const shared=room.mode==='shared';
+    tone(win<0?'draw':shared||win===room.seat?'win':'end',moved ? .24 : 0);
+  }
   if(!changed&&s?.draw!=null&&old?.draw==null&&!localOnly()&&s.draw!==room.seat)hideSheet();
   render(ended?'end':changed?'start':moved?'move':'sync');
   if(s&&!s.end){
@@ -1972,7 +2025,7 @@ function dispatch(a){
   if(r.mode==='guest'){
     const tag=nonce();
     if(r.link?.send({op:'act',tag,action:a,round:view.round,rev:view.rev})){
-      r.busy=tag;
+      r.busy=tag;r.requestedRoll=a.type==='roll';
       r.deadline=setTimeout(()=>{if(room===r&&r.busy===tag)r.link?.close()},9000);
       // Replies to an incoming shot already have their own pending state on both boards.
       r.waitLabel=a.type==='answer'?'':a.type==='shot'?'Schuss auf '+Rules.coord(a.at):({
@@ -2023,6 +2076,7 @@ function queueMove(i,a,rev,round,link=null,tag=''){
         }
       }
       if(!Rules.act(s,i,a))return false;
+      if(a.type==='roll')startToss(r);
       if(orbit&&s.moves.length>128)s.moves=s.moves.slice(-128);
       if(sea&&r.mode==='shared'&&!s.end){
         r.seat=1-r.seat;r.pass=true;resetBoard();
@@ -2268,7 +2322,7 @@ function render(reason='sync'){
   // only if the player has not moved keyboard focus while waiting.
   if(orbit&&room){
     if(reason==='sending'&&['roll','fly'].includes(old?.cmd))room.returnTo=old.cmd;
-    if(room.returnTo&&!room.busy){
+    if(room.returnTo&&!room.busy&&!room.toss){
       if(active===$('#turnbar'))old.cmd=room.returnTo;
       room.returnTo=null;
     }
@@ -2306,9 +2360,9 @@ function render(reason='sync'){
   if(!s)return;
   const end=s.end,sending=room.busy&&room.waitLabel;
   const title=end?resultTitle():!online?'Spiel pausiert':
-    sending||(s.draw!=null?'Remis angeboten':Game.title(s,id));
+    room.toss?view.players[s.turn].name+' würfelt …':sending||(s.draw!=null?'Remis angeboten':Game.title(s,id));
   const sub=end?end.reason:!online?'Die Plätze bleiben reserviert. Prüfe die Verbindung bei der Spielerliste.':
-    sending?'Warte auf die Bestätigung des Hosts.':
+    room.toss?'Sternfelder schützen vor Treffern.':sending?'Warte auf die Bestätigung des Hosts.':
     s.draw!=null?(s.draw===id?'Die Antwort steht noch aus.':view.players[s.draw].name+' bietet ein Remis an.'):Game.hint(s,id);
   const mark=sea&&!s.ready.every(Boolean)?id:s.turn;
   $('#turnbar').innerHTML=`<div class="turn-dot" style="--shade:${palette[mark][0]}">${end?icon('flag'):''}</div><div><h2>${esc(title)}</h2><p>${esc(sub)}</p></div>`;
@@ -2319,8 +2373,14 @@ function render(reason='sync'){
   $('#quick').innerHTML=Game.quick(s,id);
   clearDrag();
   const board=Game.board(s,id);
-  $('#fields').setAttribute('aria-busy',String(!!(room.busy||s.pending)));
+  $('#fields').setAttribute('aria-busy',String(!!(room.busy||room.toss||s.pending)));
+  const toss=$('#fields .dice.tossing');
   $('#fields').innerHTML=board;
+  const fresh=$('#fields .dice.tossing');
+  if(fresh){
+    if(toss)fresh.replaceWith(toss);
+    else animateThrow(fresh.querySelector('.throw-cube'));
+  }
   const cells=$$('#fields [data-cell]');
   let current=cells.find(c=>c.dataset.cell===focusCell)||cells.find(c=>c.classList.contains('can'))||cells[0];
   for(const el of cells)el.tabIndex=el===current?0:-1;
@@ -2491,9 +2551,57 @@ function rocket(i,id){
  </g>
  <text x="32" y="35" text-anchor="middle" fill="#fff" stroke="none" font-family="Body,sans-serif" font-size="17" font-weight="850">${id+1}</text></svg>`;
 }
+// Project the three visible, bevelled faces into one SVG. This also works without GPU layers.
+function animateThrow(cube){
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const began=performance.now();
+  function draw(){
+    if(!cube.isConnected)return;
+    const t=reduced.matches?1:Math.min(1,(performance.now()-began)/throwTime);
+    const rest=(1-t)**2.1;
+    const a=0.36+rest*9.5,b=-0.48-rest*13.8,g=-0.105-rest*2.7;
+    const [ca,sa,cb,sb,cg,sg]=[Math.cos(a),Math.sin(a),Math.cos(b),Math.sin(b),Math.cos(g),Math.sin(g)];
+    const rotate=([x,y,z])=>{
+      const i=ca*y-sa*z,j=sa*y+ca*z,k=cb*x+sb*j;
+      return [cg*k-sg*i,sg*k+cg*i,-sb*x+cb*j];
+    };
+    const lift=t<.44?-16*Math.sin(Math.PI*t/.44):
+      t<.77?-6*Math.sin(Math.PI*(t-.44)/.33):-2*Math.sin(Math.PI*(t-.77)/.23);
+    const project=p=>{
+      const [x,y,z]=rotate(p),k=37/(1-.071*z);
+      return (72+x*k).toFixed(2)+' '+(72+lift+y*k).toFixed(2);
+    };
+    const output=[];
+    for(let axis=0;axis<3;axis++){
+      const n=[0,0,0];n[axis]=1;
+      const sign=Math.sign(rotate(n)[2]);
+      n[axis]=sign;
+      const [x,y,z]=rotate(n);
+      if(z<=.071)continue;
+      const point=(u,v)=>{
+        const p=n.slice();
+        p[(axis+1)%3]=u;p[(axis+2)%3]=v;
+        return project(p);
+      };
+      const side=r=>'M'+point(-r+.27,-r)+' L'+point(r-.27,-r)+
+        ' Q'+point(r,-r)+' '+point(r,-r+.27)+' L'+point(r,r-.27)+
+        ' Q'+point(r,r)+' '+point(r-.27,r)+' L'+point(-r+.27,r)+
+        ' Q'+point(-r,r)+' '+point(-r,r-.27)+' L'+point(-r,-r+.27)+
+        ' Q'+point(-r,-r)+' '+point(-r+.27,-r)+'Z';
+      const star=[[0,-.68],[.18,-.18],[.68,0],[.18,.18],[0,.68],[-.18,.18],[-.68,0],[-.18,-.18]];
+      const light=Math.round(85+10*z-7*y-3*x);
+      output.push('<g stroke-linejoin="round"><path d="'+side(.971)+'" fill="hsl(234 70% '+(light-15)+'%)" stroke="#958ed6" stroke-width="2.1"/>'+
+        '<path d="'+side(.91)+'" fill="hsl(223 98% '+light+'%)" stroke="#f1fbff" stroke-width="1"/>'+
+        '<path d="M'+star.map(([u,v])=>point(u,v)).join(' L')+'Z" fill="#48377d" stroke="none"/></g>');
+    }
+    cube.innerHTML=output.join('');
+    if(t<1)requestAnimationFrame(draw);
+  }
+  draw();
+}
 function dice(value){
  const dots=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
- return `<svg class="die" viewBox="0 0 80 80" aria-hidden="true"><rect x="4" y="8" width="72" height="70" rx="18" stroke="none" fill="#9696e7"/><rect x="4" y="2" width="72" height="67" rx="17" stroke="none" fill="#f3f5ff"/>${dots[(value||6)-1].map(p=>`<circle cx="${22+18*(p%3)}" cy="${18+18*Math.floor(p/3)}" r="6" fill="#24194d" stroke="none"/>`).join('')}</svg>`;
+ return `<svg class="die" viewBox="0 0 80 80" aria-hidden="true"><rect x="4" y="8" width="72" height="70" rx="18" stroke="none" fill="#9696e7"/><rect x="4" y="2" width="72" height="67" rx="17" stroke="none" fill="#f3f5ff"/>${!value?'<path d="M40 11 47 28 64 35 47 42 40 59 33 42 16 35 33 28Z" fill="#534590" stroke="none"/>':dots[value-1].map(p=>`<circle cx="${22+18*(p%3)}" cy="${18+18*Math.floor(p/3)}" r="6" fill="#24194d" stroke="none"/>`).join('')}</svg>`;
 }
 
 const Game=(()=>{
@@ -2527,7 +2635,8 @@ const Game=(()=>{
   }
   function board(s,id){
     $('#marks').innerHTML='';
-    const n=s.craft.length,options=room.busy?[]:Rules.options(s);
+    const rolling=room.toss||(room.busy&&room.requestedRoll);
+    const n=s.craft.length,options=room.busy||rolling?[]:Rules.options(s);
     let html='<div class="spacePath" aria-hidden="true"></div>';
     for(let k=0;k<32;k++){
       const origin=s.craft.findIndex((_,j)=>Rules.sector(j,n)*8===k);
@@ -2540,7 +2649,10 @@ const Game=(()=>{
     for(const move of options)html+=`<span class="space target" aria-hidden="true" style="${at(position(n,s.turn,move.id,move.to),s.turn)}"></span>`;
     const value=s.roll??s.last?.die;
     const rollable=!s.roll&&isTurn();
-    html+=`<button type="button" class="dice${rollable?' roll':''}" data-do="roll" aria-label="${rollable?'Würfeln':value?(s.roll?'Ziehen · ':'')+'Würfel zeigt '+value:'Würfel'}" ${rollable?'':'disabled'}>${dice(value)}<small>${rollable?'Würfeln':s.roll?'Ziehen':''}</small></button>`;
+    if(rolling){
+      html+=`<button type="button" class="dice tossing" disabled aria-label="Würfel rollt" style="--throw-time:${throwTime}ms">
+        <span class="orbit-ring" aria-hidden="true"></span><svg class="throw-cube" viewBox="0 0 144 144" aria-hidden="true"></svg></button>`;
+    }else html+=`<button type="button" class="dice${rollable?' roll':''}" data-do="roll" aria-label="${rollable?'Würfeln':value?(s.roll?'Ziehen · ':'')+'Würfel zeigt '+value:'Würfel'}" ${rollable?'':'disabled'}>${dice(value)}<small>${rollable?'Würfeln':s.roll?'Ziehen':''}</small></button>`;
     s.craft.forEach((fleet,i)=>fleet.forEach((p,j)=>{
       const possible=options.find(m=>m.id===j);
       const active=possible&&isTurn()&&id===i;
@@ -2552,6 +2664,7 @@ const Game=(()=>{
   }
   function quick(s,id){
     if(s.end)return '';
+    if(room.toss)return '<span aria-hidden="true"></span>';
     if(room.busy)return room.mode==='guest'?'<p class="muted">Übertragung läuft …</p>':'<p class="muted">Zug wird gesichert …</p>';
     if(!isTurn())return `<p class="muted">${esc(Rules.labels[s.turn])} ist am Zug.</p>`;
     if(s.roll){
@@ -2573,10 +2686,7 @@ const Game=(()=>{
   }
   function animate(s){
     const move=s.last,n=s.craft.length;
-    if(s.roll||move?.pass){
-      $('#fields .die')?.animate?.([{rotate:'-150deg',scale:'.68'},{rotate:'18deg',scale:'1.1',offset:.65},{rotate:'0deg',scale:'1'}],{duration:280,easing:'ease-out'});return;
-    }
-    if(!move)return;
+    if(s.roll||move?.pass||!move)return;
     const {i,id,from,to}=move,slot=$('[data-cell="'+i+'-'+id+'"]');
     if(!slot?.animate)return;
     const path=[];
@@ -2591,7 +2701,7 @@ const Game=(()=>{
 })();
 
 // Dialogs and lobby. No network activity is initiated by viewing an invitation.
-let toastTimer,finishTest,allowAudio=false,synth=null;
+let toastTimer,finishTest;
 const panel=$('#sheet');
 function message(text){
   const toast=$('#toast');
@@ -2631,35 +2741,144 @@ function download(name,data,type){
   link.download=name;document.body.append(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
-function tone(type){
-  if(!allowAudio||!synth)return;
+// Original game sounds. Build a short stereo buffer only when first requested in this tab.
+// A damped resonator models a struck surface. Filtered noise adds contact, air or water.
+function makeSound(ctx,kind){
+  const hz=32000,tau=2*Math.PI;
+  const seconds=({roll:.71,land:.19,bonus:.46,pass:.50,flight:.46,return:.58,dock:.65,win:1.22,end:1})[kind];
+  if(!seconds)return;
+  const input=new Float32Array(Math.ceil(seconds*hz));
+  let seed=427+kind.length;
+  function brush(time,length,attack,level,low,high){
+    const from=Math.round(time*hz),count=Math.min(input.length-from,Math.ceil(length*hz));
+    const a=1-Math.exp(-tau*high/hz),b=1-Math.exp(-tau*low/hz);
+    let fast=0,slow=0;
+    for(let i=0;i<count;i++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const white=seed/2147483648-1;
+      fast+=a*(white-fast);slow+=b*(white-slow);
+      input[from+i]+=(fast-slow)*level*Math.min(1,i/(attack*hz))*(1-i/count)**3;
+    }
+  }
+  function ring(at,freq,life,level,bend=0,attack=.0015){
+    const from=Math.round(at*hz),count=Math.min(input.length-from,Math.ceil(7*life*hz));
+    const step=tau/hz,fall=Math.exp(-1/(life*hz)),glide=Math.exp(-1/(life*.48*hz));
+    let phase=0;
+    for(let i=0;i<count;i++){
+      phase+=(freq+bend)*step;
+      input[from+i]+=Math.sin(phase)*level*Math.min(1,i/(attack*hz));
+      level*=fall;bend*=glide;
+    }
+  }
+  function bell(at,note,v=1,life=.128){
+    ring(at,note,life,.112*v,2,.007);
+    ring(at,note*2.013,life*.62,.034*v,3,.004);
+    ring(at,note*3.94,life*.23,.013*v,0,.002);
+  }
+  function tap(t,f,v){
+    brush(t,.035,.0007,.285*v,970,6790);
+    ring(t,f,.014,.161*v,58);
+    ring(t,f*2.16,.009,.094*v,31);
+    ring(t,224,.026,.089*v,31);
+  }
+  function launch(){
+    brush(0,.32,.042,.28,450,2950);
+    ring(0,659.26,.079,.132,-483,.019);
+    ring(.03,987.77,.049,.054,-575,.031);
+  }
+  switch(kind){
+    case 'roll':
+      // Always the same bounce rhythm, independent of the result.
+      brush(0,.22,.036,.119,1700,5400);
+      [[0,921,.51],[.072,1155,.61],[.143,778,.5],[.32,643,1],
+        [.43,864,.53],[.532,721,.64],[.603,887,.38]].forEach(args=>tap(...args));
+      break;
+    case 'land':tap(0,717,.79);break;
+    case 'pass':tap(0,557,.74);bell(.058,311.13,.57,.083);break;
+    case 'bonus':tap(0,753,.75);bell(.039,880,.78,.073);bell(.112,1318.51,.59,.071);break;
+    case 'flight':launch();tap(.178,1052,.47);break;
+    case 'return':launch();ring(.143,196,.077,.14,576,.009);tap(.26,560,.72);break;
+    case 'dock':launch();bell(.14,659.26,.8,.092);bell(.213,987.77,.7,.1);break;
+    case 'win':[440,659.26,880,1108.73,1318.51].forEach((f,i)=>bell(i*.077,f,.89,.16));break;
+    case 'end':bell(0,329.63,.85);bell(.136,220,.71,.18);break;
+  }
+  const buffer=ctx.createBuffer(2,input.length,hz);
+  // Two quiet wall reflections give the sound width. Always fade the tail to zero.
+  for(let c=0;c<2;c++){
+    const dst=buffer.getChannelData(c),early=c?389:277,late=c?1031:1199;
+    for(let i=0;i<input.length;i++){
+      const v=input[i]+.13*(input[i-early]||0)+.061*(input[i-late]||0);
+      dst[i]=.68*Math.tanh(v*1.52)*Math.min(1,(input.length-1-i)/480);
+    }
+  }
+  return buffer;
+}
+let speaker=null,soundRequested=false,soundRevision=0;
+function tone(kind,delay=0){
+  if(!speaker||!speaker.enabled)return;
   try{
-    const notes={win:[392,493.88,587.33,783.99],flight:[392,659.26],hit:[130.81,98],move:[293.66],roll:[330,261,392]};
-    (notes[type]||notes.move).forEach((hz,i)=>{
-      const osc=synth.createOscillator(),gain=synth.createGain(),t=synth.currentTime+.105*i;
-      osc.type=type==='hit'||dame?'triangle':'sine';
-      osc.frequency.value=hz;
-      osc.connect(gain);gain.connect(synth.destination);
-      gain.gain.setValueAtTime(.0001,t);
-      gain.gain.exponentialRampToValueAtTime(.085,t+.009);
-      gain.gain.exponentialRampToValueAtTime(.0001,t+.21);
-      osc.start(t);osc.stop(t+.22);
-    });
-  }catch{}
+    const {ctx,bus,buffers,playing}=speaker;
+    if(ctx.state!=='running')return;
+    if(!buffers.has(kind))buffers.set(kind,makeSound(ctx,kind));
+    const clip=buffers.get(kind);
+    if(!clip)return;
+    const source=ctx.createBufferSource();
+    source.buffer=clip;
+    // Gentle variation independent of the random source used by the game.
+    if(!['win','end','draw','crown','bonus','dock','check'].includes(kind)){
+      source.playbackRate.value=[1,.977,1.015,.989,1.026][speaker.take++%5];
+    }
+    source.connect(bus);
+    source.onended=()=>{playing.delete(source);source.disconnect()};
+    source.start(ctx.currentTime+delay);
+    playing.add(source);
+  }catch{soundOff();message('Spielton unterbrochen. Versuche ihn noch einmal einzuschalten.')}
+}
+function setSpeaker(on){
+  const control=$('#sound');
+  control.setAttribute('aria-pressed',String(on));
+  control.title=on?'Ton ausschalten':'Ton einschalten';
+  control.innerHTML=icon(on?'speaker':'mute');
+}
+function soundOff(){
+  soundRequested=false;soundRevision++;
+  setSpeaker(false);
+  if(!speaker)return;
+  const {ctx,bus,playing}=speaker;
+  speaker.enabled=false;
+  bus.gain.cancelScheduledValues(ctx.currentTime);
+  bus.gain.setTargetAtTime(0,ctx.currentTime,.002);
+  for(const node of playing)try{node.stop(ctx.currentTime+.012)}catch{}
+  playing.clear();
+  const version=soundRevision;
+  setTimeout(()=>{
+    if(version===soundRevision&&ctx.state==='running')ctx.suspend().catch(()=>{});
+  },60);
 }
 async function toggleSound(){
-  const control=$('#sound');
+  if(soundRequested){soundOff();message('Spielton aus');return}
+  soundRequested=true;
+  const revision=++soundRevision;
+  let timer;
   try{
-    if(!allowAudio){
-      synth??=new AudioContext();await synth.resume();
+    if(!speaker||speaker.ctx.state==='closed'){
+      const ctx=new (window.AudioContext||window.webkitAudioContext)();
+      const bus=ctx.createGain();bus.connect(ctx.destination);
+      speaker={ctx,bus,enabled:false,buffers:new Map(),playing:new Set(),take:0};
     }
-    allowAudio=!allowAudio;
-    control.setAttribute('aria-pressed',String(allowAudio));
-    control.title=allowAudio?'Ton ausschalten':'Ton einschalten';
-    control.innerHTML=icon(allowAudio?'speaker':'mute');
-    tone('move');
-    message(allowAudio?'Spielton an':'Spielton aus');
-  }catch{message('Der Browser erlaubt gerade keine Tonausgabe.')}
+    const {ctx,bus}=speaker;
+    await Promise.race([ctx.resume(),new Promise((_,no)=>{timer=setTimeout(no,2000)})]);
+    if(revision!==soundRevision)return;
+    if(ctx.state!=='running')throw Error('audio');
+    bus.gain.cancelScheduledValues(ctx.currentTime);
+    bus.gain.setValueAtTime(1,ctx.currentTime);
+    speaker.enabled=true;
+    setSpeaker(true);
+    message('Spielton an');
+    tone('flight');
+  }catch{
+    if(revision===soundRevision){soundOff();message('Der Browser erlaubt gerade keine Tonausgabe.')}
+  }finally{clearTimeout(timer)}
 }
 function manual(){
   const guide=[["Zwei bis vier Crews", "Jede Crew hat drei nummerierte Raketen. Koralle beginnt. Würfle und tippe auf eine leuchtende Rakete oder ihre Nummer. Folge den Pfeilen im Uhrzeigersinn einmal um den Planeten."], ["Raus aus dem Hangar", "Ist keine deiner Raketen auf dem Ring, darfst du mit jeder Zahl starten. Sonst brauchst du eine Eins oder Sechs. Das Pfeilfeld zählt als erster Schritt. Nach einer gezogenen Sechs würfelst du erneut. Ohne freies Ziel wird dein Zug automatisch übersprungen."], ["Überholen und schlagen", "Du darfst Raketen überspringen. Auf einer eigenen Rakete darfst du nicht landen. Triffst du eine fremde Rakete, kehrt sie in ihren Hangar zurück. Die vier Sterne schützen jede dort stehende Rakete und sind dann für alle anderen gesperrt."], ["Punktlandung", "Nach 32 Feldern biegst du vor deinem Pfeil auf die drei Zielfelder deiner Farbe ab. Du darfst freie Zielfelder nutzen und im Ziel vorrücken, aber nicht über das letzte Feld hinausfliegen. Wer alle drei Raketen ins Ziel bringt, gewinnt."]];
@@ -2979,6 +3198,7 @@ registerTool();openInvite();
   </div>
   <div class="src-scroll" role="region" aria-label="Quellenverzeichnis" tabindex="0">
     <p>Die folgenden Lizenzen gelten jeweils für die genannten Teile von Orbitrennen.</p>
+    <p>Startanimation und Spielklänge sind eigene Arbeiten. Die Grafik entsteht mit Canvas 2D, die Klänge mit Web Audio. Dafür sind keine fremden Tonaufnahmen, Musikstücke oder Animationsbibliotheken eingebunden.</p>
     <h3>Enthaltene Quellen</h3>
     <p><a href="https://fontsource.org/fonts/exo-2" target="_blank" rel="noopener noreferrer">@fontsource-variable/exo-2 5.3.1</a> · OFL-1.1<br>Lokal eingebettete Schrift im Format WOFF2, lateinischer Zeichensatz.</p>
     <p><a href="https://fontsource.org/fonts/space-grotesk" target="_blank" rel="noopener noreferrer">@fontsource-variable/space-grotesk 5.3.1</a> · OFL-1.1<br>Lokal eingebettete Schrift im Format WOFF2, lateinischer Zeichensatz.</p>
@@ -3514,6 +3734,110 @@ CAA=
       }
     });
   }
+})();
+</script>
+<script>
+// A transparent layer in the illustration's own coordinates. No network, audio or game state.
+(()=>{
+  const art=document.getElementById('art'),control=document.getElementById('motion');
+  const media=matchMedia('(prefers-reduced-motion: reduce)');
+  const canvas=document.createElement('canvas');
+  let ctx;
+  try{ctx=canvas.getContext('2d')}catch{return}
+  if(!ctx)return;
+  art.append(canvas);
+  let frame=0,previous=0,time=0,paused=false,scale=1;
+  let seed=812;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const cycle=(t,p)=>((t%p)+p)%p/p;
+  const tau=Math.PI*2;
+  const unit=()=>Math.max(1,.7/scale);
+  function glint(x,y,size,opacity,color){
+    if(opacity<.003)return;
+    const r=size*unit();
+    ctx.fillStyle=color;
+    ctx.globalAlpha=opacity;
+    ctx.beginPath();
+    ctx.moveTo(x-r,y);
+    ctx.quadraticCurveTo(x,y-1,x,y-r*1.35);
+    ctx.quadraticCurveTo(x,y-1,x+r,y);
+    ctx.quadraticCurveTo(x,y+1,x,y+r*1.35);
+    ctx.quadraticCurveTo(x,y+1,x-r,y);ctx.fill();
+  }
+  const stars=Array.from({length:68},(_,i)=>({
+    x:(i%2?175:1100)+rand()*436,y:91+rand()*633,r:.75+rand()*1.55,
+    phase:rand(),drift:5+rand()*7,color:i%3===0?'#99efff':'#fff3ee'
+  }));
+  function paint(t){
+    for(const star of stars){
+      const f=cycle(t/star.drift+star.phase,1),k=Math.sin(Math.PI*f)**2;
+      const x=star.x-18*f,y=star.y+7*f;
+      ctx.fillStyle=star.color;ctx.globalAlpha=.75*k;
+      ctx.beginPath();ctx.arc(x,y,star.r*unit()*.72,0,tau);ctx.fill();
+      if(star.r>1.86)glint(x,y,star.r*2.9*k,.91*k**4,star.color);
+    }
+    // A short, tapered meteor trail crosses open sky, clear of the launch controls.
+    for(const [x,y,lag] of [[1082,214,.28],[379,618,-4.8]]){
+      const a=cycle(t+lag,10.6)*10.6;
+      if(a>2.12)continue;
+      const f=a/2.12,v=Math.sin(f*Math.PI);
+      const dx=x+267*f,dy=y-116*f;
+      const trail=ctx.createLinearGradient(dx-135*v,dy+59*v,dx,dy);
+      trail.addColorStop(0,'#98dcff00');trail.addColorStop(.84,'#93ecffb0');trail.addColorStop(1,'#ffffff');
+      ctx.strokeStyle=trail;ctx.globalAlpha=.88*v;ctx.lineWidth=2.35*unit();
+      ctx.beginPath();ctx.moveTo(dx-135*v,dy+59*v);ctx.lineTo(dx,dy);ctx.stroke();
+      glint(dx,dy,5.5*v,v,'#ecffff');
+    }
+  }
+  function resize(){
+    const w=art.clientWidth,h=art.clientHeight;
+    if(!w||!h)return;
+    const css=getComputedStyle(art);
+    const [sx,sy]=css.backgroundSize.split(' ');
+    const width=1672,height=941;
+    scale=sx==='cover'?Math.max(w/width,h/height):
+      sx==='auto'?parseFloat(sy)*h/(100*height):parseFloat(sx)*w/(100*width);
+    const x=(w-width*scale)*parseFloat(css.backgroundPositionX)/100;
+    const y=(h-height*scale)*parseFloat(css.backgroundPositionY)/100;
+    const ratio=Math.min(devicePixelRatio||1,2,1920/w,1440/h);
+    canvas.width=Math.ceil(w*ratio);canvas.height=Math.ceil(h*ratio);
+    ctx.setTransform(scale*ratio,0,0,scale*ratio,x*ratio,y*ratio);
+  }
+  function draw(now){
+    if(!previous||now-previous>=38){
+      if(previous)time+=Math.min(.1,(now-previous)/1000);
+      previous=now;
+      ctx.save();ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height);ctx.restore();
+      paint(time);
+    }
+    frame=requestAnimationFrame(draw);
+  }
+  function sync(){
+    const menu=document.body.classList.contains('welcome');
+    const on=menu&&!media.matches&&!paused;
+    control.hidden=!menu||media.matches;
+    control.title=on?'Hintergrundanimation anhalten':'Hintergrundanimation starten';
+    control.setAttribute('aria-label',control.title);
+    control.classList.toggle('still',paused);
+    const active=on&&!document.hidden&&!document.querySelector('dialog[open]');
+    canvas.hidden=!active;
+    if(!active){
+      cancelAnimationFrame(frame);frame=0;previous=0;
+      if(canvas.width!==1)canvas.width=canvas.height=1;
+    }else if(!frame){
+      resize();frame=requestAnimationFrame(draw);
+    }
+  }
+  control.addEventListener('click',()=>{paused=!paused;sync()});
+  document.addEventListener('visibilitychange',sync);
+  media.addEventListener('change',sync);
+  const observer=new MutationObserver(sync);
+  observer.observe(document.body,{attributes:true,attributeFilter:['class']});
+  document.querySelectorAll('dialog').forEach(el=>observer.observe(el,{attributes:true,attributeFilter:['open']}));
+  const adapt=()=>{if(frame)resize()};
+  if(window.ResizeObserver)new ResizeObserver(adapt).observe(art);
+  window.addEventListener('resize',adapt,{passive:true});
+  sync();
 })();
 </script>
 </body>
