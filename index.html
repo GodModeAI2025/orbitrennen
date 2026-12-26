@@ -526,12 +526,16 @@ button.square.dragging .man{opacity:.41}
 [data-game=orbit] #turnbar h2{font:880 italic clamp(1.57rem,2.3vw,2.3rem)/1.11 var(--heading)}
 .spacePath{position:absolute;inset:8.6%;border-radius:50%;border:1px solid #b1b8ff88;box-shadow:0 0 24px #7577ff44}
 .space,.square.piece,.square.piece:not(:disabled):hover,.dice{position:absolute;display:grid;place-items:center;translate:-50% -50%;width:6.7%;height:6.7%;border-radius:50%;background:#282958;border:1px solid #8489d9;line-height:1;font-size:4.7cqw}
+.space.mark:not(.safe,.launch){background:radial-gradient(ellipse at 35% 22%,#495586,#242651 60%,#171837)}
 .space.mark{box-shadow:inset 0 .4cqw 0 #adbbff35,0 .3cqw .3cqw #0d0e37}
-.space.safe{background:linear-gradient(135deg,#594386,#342352);border-color:#ffeeaf;color:#ffdc76;text-shadow:0 0 7px #ffc754}
+.space.safe{background:linear-gradient(135deg,#594386,#342352);border-color:#ffeeaf;color:#ffe9a8;text-shadow:0 0 1.3cqw #ffc754;box-shadow:0 0 1cqw #fda24b69,inset 0 0 1.45cqw #e97334ad}
 .space.launch{background:var(--shade);color:#110f38;font-size:5.5cqw;border:1px solid white}
 .space.launch b{line-height:.7;font-weight:760}
 .space.dock,.space.goal{border:1px dashed var(--shade);background:color-mix(in srgb,var(--shade) 18%,#161536);width:7.3%;height:7.3%}
 .space.goal{border:1.6px solid var(--shade);background:color-mix(in srgb,var(--shade) 39%,#151445);box-shadow:inset 0 0 0 .5cqw #1f153e}
+.trajectory{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;display:none;fill:none;stroke:#fff8ba;stroke-linecap:round;stroke-width:.7;stroke-dasharray:1.05 1.6;filter:drop-shadow(0 1px 2px #1a144c)}
+.aiming+.trajectory{display:block}
+.space.target.aiming{border-style:solid;border-color:white;box-shadow:0 0 0 .58cqw var(--shade),0 0 2cqw var(--shade);z-index:5}
 .space.target{width:7.8%;height:7.8%;border:.52cqw dotted var(--shade);background:transparent;z-index:2;pointer-events:none}
 button.square.piece,button.square.piece:not(:disabled):hover{width:7.6%;height:7.6%;border:0;background:transparent;z-index:1;cursor:default}
 button.square.piece .rocket{width:108%;height:108%;filter:drop-shadow(0 1px 1.2px #000b)}
@@ -2244,7 +2248,11 @@ const Surface=(()=>{
       c+=vec3(.29,.13,.42)*(1.-smoothstep(.0003,.0017,abs(r-.466)));
       c+=vec3(.12,.32,.54)*(1.-smoothstep(.0002,.0014,abs(r-.352)));
       c+=vec3(.09,.32,.51)*exp(-18.*abs(.108-r));
-      c+=vec3(.032*grit);
+      vec2 dust=fract(field)-.5;
+      float gleam=max(0.,1.-length(dust)*2.)*step(.987,h);
+      c+=vec3(.47,.67,1.)*gleam*exp(-18.*min(abs(dust.x),abs(dust.y)));
+      c+=vec3(.32,.09,.38)*pow(gas,2.)+.032*grit;
+      c+=vec3(.14,.36,.78)*exp(-45.*abs(r-.126));
       paint=vec4(c,1.);
     }`;
     ctx.attachShader(pr,shader(ctx,ctx.VERTEX_SHADER,vertex));
@@ -2646,7 +2654,12 @@ const Game=(()=>{
       html+=`<span class="space dock" aria-hidden="true" style="${at(position(n,i,j,-1),i)}"></span>
         <span class="space goal" aria-hidden="true" style="${at(position(n,i,j,32+j),i)}"></span>`;
     }
-    for(const move of options)html+=`<span class="space target" aria-hidden="true" style="${at(position(n,s.turn,move.id,move.to),s.turn)}"></span>`;
+    for(const move of options){
+      const points=[];
+      for(let d=s.craft[s.turn][move.id];d<=move.to;d++)points.push(position(n,s.turn,move.id,d).join(','));
+      html+=`<span class="space target" data-flight="${move.id}" aria-hidden="true" style="${at(position(n,s.turn,move.id,move.to),s.turn)}"></span>
+        <svg aria-hidden="true" class="trajectory" viewBox="0 0 100 100"><polyline points="${points.join(' ')}"/></svg>`;
+    }
     const value=s.roll??s.last?.die;
     const rollable=!s.roll&&isTurn();
     if(rolling){
@@ -2657,11 +2670,20 @@ const Game=(()=>{
       const possible=options.find(m=>m.id===j);
       const active=possible&&isTurn()&&id===i;
       const place=p<0?'Hangar':p>=32?'Zielplatz '+(p-31):'Feld '+(Rules.cell(i,n,p)+1)+(p%8===4?' · geschützter Stern':'');
+      const goal=active?(possible.to>=32?'Zielplatz '+(possible.to-31):'Feld '+(Rules.cell(i,n,possible.to)+1)):'';
       const attrs=`style="${at(position(n,i,j,p),i)}"${active?'':' aria-disabled="true"'}`;
-      html+=gridCell(i+'-'+j,Rules.labels[i]+' · Rakete '+(j+1)+' · '+place+(active?' · fliegen':''),rocket(i,j),`piece ${active?'can':''}${s.last?.id===j&&s.last.i===i?' latest':''}`,attrs);
+      html+=gridCell(i+'-'+j,Rules.labels[i]+' · Rakete '+(j+1)+' · '+place+(active?' · fliegen auf '+goal:''),rocket(i,j),`piece ${active?'can':''}${s.last?.id===j&&s.last.i===i?' latest':''}`,attrs);
     }));
     return html;
   }
+  function preview(e){
+    const control=e.target.closest('.fly,.piece.can');
+    if(!control||control.contains(e.relatedTarget))return;
+    const id=control.dataset.key??control.dataset.cell.split('-')[1];
+    const target=$('.target[data-flight="'+id+'"]');
+    target?.classList.toggle('aiming',control.matches(':hover,:focus-visible'));
+  }
+  for(const name of ['focusin','focusout','pointerover','pointerout'])$('#match').addEventListener(name,preview);
   function quick(s,id){
     if(s.end)return '';
     if(room.toss)return '<span aria-hidden="true"></span>';

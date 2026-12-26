@@ -2,6 +2,8 @@
 
 Drei Raketen. Eine Runde um den Planeten. Wer bringt seine Crew zuerst ins Ziel?
 
+[**Spielszene als GIF** · 5,4 s](bilder/spiel.gif) · [Vorher und nachher](PROMPT.md#bildvergleich) · [Steuerung](PROMPT.md#bedienung) · [Architektur](docs/ARCHITEKTUR.md)
+
 **[Jetzt im Browser spielen](https://godmodeai2025.github.io/orbitrennen/)** · Für zwei bis vier Personen einschließlich Host
 
 [![Titelbild von Orbitrennen](vorschau.jpg)](https://godmodeai2025.github.io/orbitrennen/)

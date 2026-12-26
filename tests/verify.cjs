@@ -96,6 +96,11 @@ async function profile(browser,width,height,withoutGPU){
     assert.equal(await p.locator('.mark').count(),32);
     await press('.dice');await shows('.fly');
     assert.equal(await p.locator('.piece.can').count(),3);
+    if(!mobile){
+      await control('.fly').hover();
+      await shows('.target.aiming[data-flight="0"]+.trajectory');
+      assert.match(await control('.piece.can').getAttribute('aria-label'),/fliegen auf Feld/);
+    }
     await press('.piece.can');await shows('.ledger li');
     await press('.rollButton');await shows('.fly');await press('.fly');
     await shows('.ledger li:nth-child(2)');

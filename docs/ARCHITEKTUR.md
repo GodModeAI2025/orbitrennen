@@ -31,3 +31,15 @@ Der Host sichert den vollständigen Spielstand in `orbitrennen-partien-v1`, Obje
 Web Locks sperren jede laufende Sicherung für andere Tabs. Ohne diese API gilt ein erneuerter Besitzvermerk mit 30 Sekunden Laufzeit. Beim Schreiben wird der Besitz innerhalb der Transaktion geprüft. Beim Fortsetzen prüft die App Format, Phase, Sitzplatz und Zustand. Eine unlesbare Kopie bleibt zur bewussten Löschung erhalten. Der Host baut neue Verbindungen auf, die ursprünglichen Plätze werden über die Anmeldedaten aus den Gast-Tabs zugeordnet. Die Gäste erhalten weiterhin nur ihre jeweilige Ansicht.
 
 Die Sicherung enthält vertrauliche Raum- und Sitzdaten. Ein Browserprofil ist eine Vertrauensgrenze. WebRTC-Zustand, offene Verbindungen und TURN-Passwörter werden nicht gesichert. Eine Sicherung auf demselben Gerät schützt nur, solange der Browser die Website-Daten behält.
+
+## Grafik und Steuerung · 26. Dezember 2026
+
+HTML-Schaltflächen halten den Tastaturfokus auf dem Brett. Die Vorschau liest den Regelzustand und ändert ihn erst bei einer bestätigten Aktion. Der Hintergrund bleibt von der Trefferfläche getrennt.
+
+Würfeln und Ziehen bleiben getrennte Aktionen. Maus und Tastaturfokus können die Route vorab zeigen, ohne einen Zug auszuführen.
+
+Die Umsetzung liegt in [`index.html`](../index.html), [`tests/verify.cjs`](../tests/verify.cjs).
+
+Die [Vergleichsbilder und die Prüfschritte](../PROMPT.md#bildvergleich) gehören zur Dokumentation. Das Spiel lädt das GIF nie. Die Tests öffneten die HTML-Datei lokal und über HTTP in Chromium, Firefox und WebKit. Die schmale Ansicht ist eine Simulation.
+
+Die Hinweise aus [Game Studios](https://github.com/Donchitos/Claude-Code-Game-Studios) und [GameDev Skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) wurden für die Reihenfolge der Prüfung genutzt. Erst eine Spielaktion ausführen, dann Eingabe und Rückmeldung getrennt beurteilen. Die vorhandenen Browserprüfungen übernehmen die Wiederholung. Dafür braucht die Spielseite keinen zusätzlichen Dienst.
