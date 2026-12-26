@@ -16,6 +16,8 @@ Sternspitzen und der Lichtrand am Planeten heben sich vom Gasnebel ab. Die Felde
 
 ## Wiederholbare Prüfung
 
+Prüfe auch das Querformat mit der Safari-Leiste und dem Displayausschnitt auf beiden Seiten. Das Spielbrett und der Projektlink bleiben auf der Seite des Displayausschnitts erreichbar.
+
 Würfeln, eine spielbare Rakete fokussieren und die angezeigte Flugbahn kontrollieren. Die Aktion ausführen und alle drei Raketen bis ins Ziel bringen.
 
 Mit eingerichteter Testumgebung laufen `node tests/verify.cjs chromium`, `node tests/verify.cjs webkit`, `node tests/multiplayer.cjs`. Die [Architektur](docs/ARCHITEKTUR.md) nennt die verwendeten Bausteine und die Grenzen der Prüfung.
